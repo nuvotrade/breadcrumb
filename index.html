@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NUVO Breadcrumb Router</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg-0: #0a0a0f;
+    --bg-1: #111118;
+    --bg-2: #1a1a24;
+    --bg-3: #22222e;
+    --border: #2a2a3a;
+    --border-bright: #3a3a50;
+    --text-0: #e8e8f0;
+    --text-1: #b0b0c0;
+    --text-2: #707088;
+    --text-3: #505068;
+    --green: #00e676;
+    --green-dim: #00e67633;
+    --red: #ff5252;
+    --red-dim: #ff525233;
+    --amber: #ffc107;
+    --amber-dim: #ffc10733;
+    --blue: #448aff;
+    --blue-dim: #448aff33;
+    --cyan: #18ffff;
+    --cyan-dim: #18ffff22;
+    --gold: #ffd740;
+    --gold-dim: #ffd74033;
+    --purple: #b388ff;
+    --purple-dim: #b388ff33;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-0);
+    color: var(--text-0);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .header-logo {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+  .header-logo span { color: var(--text-2); font-weight: 400; }
+  .header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .status-dot.stale { background: var(--amber); }
+  .status-dot.error { background: var(--red); }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .header-right {
+    display: flex; align-items: center; gap: 16px;
+    font-size: 11px; color: var(--text-2);
+  }
+  .header-right .regime-tag {
+    background: var(--bg-3);
+    border: 1px solid var(--border-bright);
+    padding: 4px 12px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 0.5px;
+  }
+  .refresh-btn {
+    background: var(--bg-3);
+    border: 1px solid var(--border-bright);
+    color: var(--cyan);
+    padding: 5px 14px;
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 10px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    transition: all 0.2s;
+  }
+  .refresh-btn:hover { background: var(--cyan-dim); border-color: var(--cyan); }
+  .refresh-btn:disabled { opacity: 0.4; cursor: wait; }
+  .data-quality {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+  }
+  .dq-badge {
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-weight: 500;
+  }
+  .dq-badge.ok { background: var(--green-dim); color: var(--green); }
+  .dq-badge.warn { background: var(--amber-dim); color: var(--amber); }
+  .dq-badge.err { background: var(--red-dim); color: var(--red); }
+
+  /* ── LOADING / ERROR STATES ── */
+  .loading-overlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--text-2);
+  }
+  .loading-spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error-box {
+    background: var(--red-dim);
+    border: 1px solid #ff525244;
+    border-radius: 4px;
+    padding: 16px 20px;
+    margin: 20px 24px;
+    color: var(--red);
+    font-size: 12px;
+  }
+
+  /* ── LAYOUT ── */
+  .dashboard {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 20px 24px 60px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* ── BAND SECTIONS ── */
+  .band {
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .band-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .band-title {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .band-title .band-icon { font-size: 14px; opacity: 0.7; }
+  .band-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+  }
+  .band-body { padding: 20px; }
+
+  /* ── BREADCRUMB BAND ── */
+  .smart-money-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+  .sm-card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px 16px;
+    transition: border-color 0.2s;
+  }
+  .sm-card:hover { border-color: var(--border-bright); }
+  .sm-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .sm-sleeve {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+  .sm-total { font-size: 18px; font-weight: 700; }
+  .sm-total.positive { color: var(--green); }
+  .sm-total.negative { color: var(--red); }
+  .sm-total.neutral { color: var(--amber); }
+  .sm-bars { display: flex; flex-direction: column; gap: 4px; }
+  .sm-bar-row { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--text-2); }
+  .sm-bar-label { width: 70px; text-align: right; flex-shrink: 0; text-transform: uppercase; letter-spacing: 0.5px; }
+  .sm-bar-track { flex: 1; height: 6px; background: var(--bg-0); border-radius: 3px; position: relative; overflow: hidden; }
+  .sm-bar-fill { position: absolute; top: 0; height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+  .sm-bar-fill.pos { background: var(--green); left: 50%; }
+  .sm-bar-fill.neg { background: var(--red); right: 50%; }
+  .sm-bar-center { position: absolute; left: 50%; top: 0; width: 1px; height: 100%; background: var(--border-bright); }
+  .sm-bar-val { width: 32px; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .sm-bar-val.pos { color: var(--green); }
+  .sm-bar-val.neg { color: var(--red); }
+
+  /* ── COMMAND BAND ── */
+  .command-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .lane-section { margin-bottom: 12px; }
+  .lane-label { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .lane-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lane-tag { padding: 4px 12px; border-radius: 3px; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; border: 1px solid transparent; }
+  .lane-tag.primary { background: var(--green-dim); color: var(--green); border-color: #00e67644; }
+  .lane-tag.secondary { background: var(--blue-dim); color: var(--blue); border-color: #448aff44; }
+  .lane-tag.low { background: var(--bg-3); color: var(--text-2); border-color: var(--border); }
+  .lane-tag.cold { background: var(--red-dim); color: var(--red); border-color: #ff525244; text-decoration: line-through; opacity: 0.7; }
+  .hunting-brief { background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+  .hunting-title { font-family: var(--sans); font-weight: 600; font-size: 12px; color: var(--cyan); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .hunting-go { margin-bottom: 10px; }
+  .hunting-go-label { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .hunting-summary { font-size: 12px; color: var(--text-1); line-height: 1.6; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .override-box { margin-top: 12px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+  .override-status { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 3px; }
+  .override-status.off { background: var(--green-dim); color: var(--green); }
+  .override-status.on { background: var(--red-dim); color: var(--red); }
+
+  /* ── WHY BAND ── */
+  .why-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .factor-backbone, .flows-panel, .events-panel {
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 16px;
+  }
+  .factor-title { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; font-weight: 600; }
+  .factor-rows { display: flex; flex-direction: column; gap: 8px; }
+  .factor-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--bg-0); }
+  .factor-row:last-child { border-bottom: none; }
+  .factor-name { font-size: 11px; color: var(--text-1); text-transform: uppercase; letter-spacing: 0.5px; }
+  .factor-value { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 2px; }
+  .factor-value.up { color: var(--green); background: var(--green-dim); }
+  .factor-value.down { color: var(--red); background: var(--red-dim); }
+  .factor-value.high { color: var(--amber); background: var(--amber-dim); }
+  .factor-value.cooling { color: var(--blue); background: var(--blue-dim); }
+  .factor-value.neutral { color: var(--text-1); background: var(--bg-3); }
+  .factor-value.normal { color: var(--green); background: var(--green-dim); }
+  .factor-value.weakening { color: var(--amber); background: var(--amber-dim); }
+  .factor-value.bullish { color: var(--green); background: var(--green-dim); }
+  .factor-value.off { color: var(--green); background: var(--green-dim); }
+  .flow-group { margin-bottom: 14px; }
+  .flow-group:last-child { margin-bottom: 0; }
+  .flow-group-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-weight: 600; }
+  .flow-group-label.leaders { color: var(--green); }
+  .flow-group-label.laggards { color: var(--red); }
+  .flow-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--bg-0); border-radius: 3px; margin-bottom: 4px; }
+  .flow-sym { font-weight: 600; font-size: 12px; width: 50px; }
+  .flow-sleeve { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; flex: 1; }
+  .flow-ret { font-size: 11px; font-weight: 500; width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+  .flow-ret.pos { color: var(--green); }
+  .flow-ret.neg { color: var(--red); }
+  .event-cluster { border: 1px solid var(--border); border-radius: 4px; padding: 12px; background: var(--bg-1); margin-bottom: 8px; }
+  .event-cluster:last-child { margin-bottom: 0; }
+  .event-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .event-name { font-family: var(--sans); font-weight: 600; font-size: 13px; }
+  .event-status { font-size: 10px; padding: 2px 8px; border-radius: 2px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .event-status.emerging { background: var(--amber-dim); color: var(--amber); }
+  .event-status.active { background: var(--red-dim); color: var(--red); }
+  .event-sources { display: flex; gap: 8px; margin-bottom: 10px; }
+  .event-source { font-size: 10px; padding: 2px 8px; border-radius: 2px; background: var(--bg-3); color: var(--text-2); }
+  .event-source.confirmed { background: var(--cyan-dim); color: var(--cyan); }
+  .event-impact { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .event-impact-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600; }
+  .event-impact-label.pos { color: var(--green); }
+  .event-impact-label.neg { color: var(--red); }
+  .event-impact-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .event-impact-tag { font-size: 10px; padding: 1px 6px; border-radius: 2px; }
+  .event-impact-tag.pos { background: var(--green-dim); color: var(--green); }
+  .event-impact-tag.neg { background: var(--red-dim); color: var(--red); }
+
+  /* ── SCENARIO BAND ── */
+  .scenario-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 20px; margin-bottom: 12px; }
+  .scenario-card:last-child { margin-bottom: 0; }
+  .scenario-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .scenario-name { font-family: var(--sans); font-weight: 700; font-size: 15px; letter-spacing: 0.5px; }
+  .scenario-meta { display: flex; align-items: center; gap: 12px; }
+  .scenario-prob { font-size: 20px; font-weight: 700; color: var(--amber); }
+  .scenario-conf { font-size: 10px; padding: 3px 10px; border-radius: 3px; background: var(--amber-dim); color: var(--amber); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+  .scenario-urgency { font-size: 10px; padding: 3px 10px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+  .scenario-urgency.elevated { background: var(--red-dim); color: var(--red); animation: pulse 2s ease-in-out infinite; }
+  .scenario-urgency.normal { background: var(--bg-3); color: var(--text-2); }
+  .scenario-section-title { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-weight: 600; }
+  .driver-item { font-size: 11px; color: var(--text-1); padding: 4px 0 4px 12px; position: relative; line-height: 1.5; }
+  .driver-item::before { content: '›'; position: absolute; left: 0; color: var(--cyan); font-weight: 700; }
+  .scenario-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 16px 0; }
+  .scenario-sub { background: var(--bg-1); border: 1px solid var(--border); border-radius: 4px; padding: 12px; }
+  .scenario-sub-title { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; font-weight: 600; }
+  .expression-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; font-size: 11px; }
+  .expression-sleeve { font-weight: 600; color: var(--cyan); width: 80px; flex-shrink: 0; }
+  .expression-type { color: var(--text-0); font-weight: 500; }
+  .expression-rationale { color: var(--text-2); font-size: 10px; font-style: italic; }
+  .invalidation-item { font-size: 11px; color: var(--red); padding: 3px 0 3px 12px; position: relative; opacity: 0.8; }
+  .invalidation-item::before { content: '✕'; position: absolute; left: 0; font-size: 9px; }
+
+  /* ── ACTION BAND ── */
+  .section-divider { display: flex; align-items: center; gap: 10px; padding: 4px 0; margin-bottom: 6px; }
+  .section-divider span { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+  .section-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .routing-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  .routing-table th { text-align: left; font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  .routing-table td { font-size: 11px; padding: 10px 12px; border-bottom: 1px solid var(--bg-0); vertical-align: top; }
+  .routing-table tr:last-child td { border-bottom: none; }
+  .routing-table tr:hover td { background: var(--bg-2); }
+  .rt-sleeve { font-weight: 600; color: var(--text-0); }
+  .rt-role { font-size: 10px; padding: 2px 6px; border-radius: 2px; font-weight: 500; }
+  .rt-role.leader { background: var(--green-dim); color: var(--green); }
+  .rt-role.laggard { background: var(--red-dim); color: var(--red); }
+  .rt-role.neutral { background: var(--bg-3); color: var(--text-2); }
+  .rt-macro { font-size: 10px; padding: 2px 6px; border-radius: 2px; }
+  .rt-macro.supportive { background: var(--green-dim); color: var(--green); }
+  .rt-macro.headwind { background: var(--red-dim); color: var(--red); }
+  .rt-macro.neutral { background: var(--bg-3); color: var(--text-2); }
+  .rt-prio { font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .rt-prio.primary { color: var(--green); }
+  .rt-prio.secondary { color: var(--blue); }
+  .rt-prio.cold { color: var(--red); }
+  .rt-prio.low { color: var(--text-2); }
+  .rt-expressions { display: flex; gap: 4px; flex-wrap: wrap; }
+  .rt-expr-tag { font-size: 10px; padding: 1px 6px; border-radius: 2px; background: var(--bg-3); color: var(--text-1); }
+  .rt-driver { font-size: 10px; color: var(--text-2); max-width: 300px; }
+  .action-grid { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+  .funnel-panel { background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+  .funnel-step { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--bg-0); }
+  .funnel-step:last-child { border-bottom: none; }
+  .funnel-label { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; }
+  .funnel-count { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .funnel-bar { height: 3px; background: var(--bg-0); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .funnel-bar-fill { height: 100%; border-radius: 2px; background: var(--cyan); transition: width 0.8s ease; }
+  .candidates-panel { display: flex; flex-direction: column; gap: 10px; }
+  .candidate-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; padding: 16px; display: grid; grid-template-columns: 100px 1fr auto; gap: 16px; align-items: start; transition: border-color 0.2s; }
+  .candidate-card:hover { border-color: var(--border-bright); }
+  .candidate-sym { font-family: var(--sans); font-weight: 700; font-size: 18px; color: var(--text-0); margin-bottom: 2px; }
+  .candidate-name { font-size: 10px; color: var(--text-2); margin-bottom: 6px; }
+  .candidate-priority { font-size: 10px; padding: 2px 8px; border-radius: 2px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .candidate-priority.primary { background: var(--green-dim); color: var(--green); }
+  .candidate-priority.cold { background: var(--red-dim); color: var(--red); }
+  .candidate-sleeve-tag { font-size: 10px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .candidate-structure { font-size: 12px; color: var(--cyan); font-weight: 500; margin-bottom: 6px; }
+  .candidate-notes { font-size: 11px; color: var(--text-1); margin-bottom: 4px; }
+  .candidate-notes span { color: var(--text-2); font-size: 10px; text-transform: uppercase; margin-right: 6px; }
+  .candidate-driver { font-size: 10px; color: var(--text-2); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--bg-0); font-style: italic; }
+  .candidate-code-tag { font-size: 10px; padding: 3px 10px; border-radius: 3px; background: var(--bg-3); color: var(--text-1); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; height: fit-content; }
+  .no-scenarios { padding: 20px; text-align: center; color: var(--text-2); font-size: 12px; }
+
+  /* ── FOOTER ── */
+  .footer { text-align: center; font-size: 10px; color: var(--text-3); padding: 20px; letter-spacing: 1px; }
+
+  @media (max-width: 1200px) {
+    .why-grid { grid-template-columns: 1fr 1fr; }
+    .scenario-grid { grid-template-columns: 1fr; }
+    .command-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 768px) {
+    .why-grid { grid-template-columns: 1fr; }
+    .action-grid { grid-template-columns: 1fr; }
+    .smart-money-grid { grid-template-columns: 1fr; }
+    .header { flex-direction: column; gap: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="header-logo">NUVO <span>Breadcrumb Router</span></div>
+    <div class="header-status">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="routerStatus">CONNECTING...</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="data-quality" id="dataQuality"></div>
+    <span class="regime-tag" id="regimeLabel">—</span>
+    <span id="asOfTime">—</span>
+    <button class="refresh-btn" id="refreshBtn" onclick="manualRefresh()">⟳ REFRESH</button>
+  </div>
+</div>
+
+<div id="mainContent">
+  <div class="loading-overlay" id="loadingState">
+    <div class="loading-spinner"></div>
+    <div>Connecting to router engine...</div>
+    <div style="font-size:10px;color:var(--text-3);margin-top:4px;" id="loadingDetail"></div>
+  </div>
+</div>
+
+<div class="footer">
+  NUVO BREADCRUMB ROUTER · LIVE · <span id="footerTime">—</span>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// CONFIG — Point to your deployed Worker
+// ══════════════════════════════════════════════════════════════════════════════
+const ROUTER_API = localStorage.getItem('NUVO_ROUTER_API') || 'https://nuvo-breadcrumb-router.yulgutierrez.workers.dev';
+const POLL_INTERVAL_MS = 60_000; // Poll every 60s for fresh data
+
+let pollTimer = null;
+let DATA = null;
+
+// ── DATA FETCH ──
+async function fetchRouterData() {
+  try {
+    const res = await fetch(`${ROUTER_API}/api/router`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error('[FETCH]', err);
+    throw err;
+  }
+}
+
+async function triggerRefresh() {
+  const res = await fetch(`${ROUTER_API}/api/router/refresh`, { method: 'POST' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
+// ── INIT ──
+async function init() {
+  try {
+    document.getElementById('loadingDetail').textContent = ROUTER_API;
+    DATA = await fetchRouterData();
+    renderDashboard(DATA);
+    startPolling();
+  } catch (err) {
+    document.getElementById('mainContent').innerHTML = `
+      <div class="error-box">
+        <strong>Router connection failed:</strong> ${err.message}<br><br>
+        <span style="color:var(--text-2);">
+          API endpoint: <code>${ROUTER_API}</code><br>
+          Set your endpoint: <code>localStorage.setItem('NUVO_ROUTER_API', 'https://your-worker.workers.dev')</code><br>
+          Or trigger first run: <code>POST ${ROUTER_API}/api/router/refresh</code>
+        </span>
+      </div>
+    `;
+    setStatus('error', 'DISCONNECTED');
+  }
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      DATA = await fetchRouterData();
+      renderDashboard(DATA);
+    } catch (err) {
+      console.error('[POLL]', err);
+      setStatus('stale', 'STALE');
+    }
+  }, POLL_INTERVAL_MS);
+}
+
+async function manualRefresh() {
+  const btn = document.getElementById('refreshBtn');
+  btn.disabled = true;
+  btn.textContent = '⟳ RUNNING...';
+  try {
+    await triggerRefresh();
+    await new Promise(r => setTimeout(r, 2000)); // Wait for computation
+    DATA = await fetchRouterData();
+    renderDashboard(DATA);
+  } catch (err) {
+    alert('Refresh failed: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⟳ REFRESH';
+  }
+}
+
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (state !== 'ok' ? ` ${state}` : '');
+  document.getElementById('routerStatus').textContent = text;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RENDER
+// ══════════════════════════════════════════════════════════════════════════════
+function renderDashboard(d) {
+  // Header
+  setStatus('ok', d.routerMandateStatus || 'ACTIVE');
+  document.getElementById('regimeLabel').textContent = d.whyBand?.regime?.label || '—';
+  const asOf = d.asOf ? new Date(d.asOf) : new Date();
+  const timeStr = asOf.toLocaleString('en-US', { weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit', timeZoneName:'short' });
+  document.getElementById('asOfTime').textContent = timeStr;
+  document.getElementById('footerTime').textContent = timeStr;
+
+  // Data quality
+  const dq = d.dataQuality || {};
+  const errCount = dq.errors?.length || 0;
+  const dqEl = document.getElementById('dataQuality');
+  if (errCount === 0) {
+    dqEl.innerHTML = `<span class="dq-badge ok">${dq.endpointsHit || '?'}/${dq.endpointsHit || '?'} OK</span>`;
+  } else {
+    dqEl.innerHTML = `<span class="dq-badge warn">${dq.endpointsHit - errCount}/${dq.endpointsHit} OK</span>
+      <span class="dq-badge err" title="${dq.errors.join('; ')}">${errCount} ERR</span>`;
+  }
+
+  // Build main content
+  document.getElementById('mainContent').innerHTML = `
+    <div class="dashboard">
+      <div class="band">
+        <div class="band-header">
+          <div class="band-title"><span class="band-icon">◉</span> Breadcrumb Band <span class="band-badge" style="background:var(--cyan-dim);color:var(--cyan);">SMART MONEY</span></div>
+          ${d.computeTimeMs ? `<span style="font-size:10px;color:var(--text-3);">${d.computeTimeMs}ms</span>` : ''}
+        </div>
+        <div class="band-body"><div class="smart-money-grid" id="smartMoneyGrid"></div></div>
+      </div>
+      <div class="band">
+        <div class="band-header">
+          <div class="band-title"><span class="band-icon">⬡</span> Command Band <span class="band-badge" style="background:var(--green-dim);color:var(--green);">MANDATE</span></div>
+        </div>
+        <div class="band-body"><div class="command-grid"><div id="mandateLanes"></div><div class="hunting-brief" id="huntingBrief"></div></div><div class="override-box" id="overrideBox"></div></div>
+      </div>
+      <div class="band">
+        <div class="band-header">
+          <div class="band-title"><span class="band-icon">◈</span> Why Band <span class="band-badge" style="background:var(--purple-dim);color:var(--purple);">REGIME · FLOWS · EVENTS</span></div>
+        </div>
+        <div class="band-body"><div class="why-grid"><div id="factorBackbone"></div><div id="flowsPanel"></div><div id="eventsPanel"></div></div></div>
+      </div>
+      <div class="band">
+        <div class="band-header">
+          <div class="band-title"><span class="band-icon">◆</span> Scenario Band <span class="band-badge" style="background:var(--amber-dim);color:var(--amber);">PROBABILITY · EXPRESSION</span></div>
+        </div>
+        <div class="band-body" id="scenarioBand"></div>
+      </div>
+      <div class="band">
+        <div class="band-header">
+          <div class="band-title"><span class="band-icon">▶</span> Action Band <span class="band-badge" style="background:var(--gold-dim);color:var(--gold);">ROUTING · FUNNEL · CANDIDATES</span></div>
+        </div>
+        <div class="band-body">
+          <div class="section-divider"><span>Sleeve Routing</span></div>
+          <div style="overflow-x:auto;"><table class="routing-table" id="routingTable"></table></div>
+          <div class="section-divider" style="margin-top:16px;"><span>Funnel → Candidates</span></div>
+          <div class="action-grid"><div class="funnel-panel" id="funnelPanel"></div><div class="candidates-panel" id="candidatesPanel"></div></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  renderBreadcrumb(d.breadcrumbBand);
+  renderCommand(d.commandBand);
+  renderWhy(d.whyBand);
+  renderScenario(d.scenarioBand);
+  renderAction(d.actionBand);
+}
+
+function renderBreadcrumb(band) {
+  const grid = document.getElementById('smartMoneyGrid');
+  if (!band?.smartMoneyScores?.length) { grid.innerHTML = '<div style="color:var(--text-2);">No smart money data.</div>'; return; }
+  const sorted = [...band.smartMoneyScores].sort((a,b) => b.total - a.total);
+  const fields = [
+    { key:'optionsFlowScore', label:'Options' },
+    { key:'darkPoolScore', label:'DarkPool' },
+    { key:'politicalScore', label:'Political' },
+    { key:'contractsScore', label:'Contracts' },
+    { key:'cotScore', label:'CoT' },
+    { key:'rsScore', label:'RS' }
+  ];
+  const maxScore = 2;
+  grid.innerHTML = sorted.map(s => {
+    const cls = s.total > 2 ? 'positive' : s.total < -1 ? 'negative' : 'neutral';
+    const bars = fields.map(f => {
+      const v = s[f.key] || 0;
+      const pct = Math.min(Math.abs(v) / maxScore * 50, 50);
+      const dir = v >= 0 ? 'pos' : 'neg';
+      const style = dir === 'pos' ? `left:50%; width:${pct}%` : `right:50%; width:${pct}%`;
+      return `<div class="sm-bar-row">
+        <div class="sm-bar-label">${f.label}</div>
+        <div class="sm-bar-track"><div class="sm-bar-center"></div><div class="sm-bar-fill ${dir}" style="${style}"></div></div>
+        <div class="sm-bar-val ${dir}">${v > 0 ? '+' : ''}${v.toFixed(1)}</div>
+      </div>`;
+    }).join('');
+    return `<div class="sm-card">
+      <div class="sm-card-head"><div class="sm-sleeve">${s.sleeve}</div><div class="sm-total ${cls}">${s.total > 0 ? '+' : ''}${s.total.toFixed(1)}</div></div>
+      <div class="sm-bars">${bars}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderCommand(band) {
+  if (!band?.mandate) return;
+  const m = band.mandate;
+  const tags = (arr, cls) => (arr || []).map(l => `<span class="lane-tag ${cls}">${l}</span>`).join('');
+
+  document.getElementById('mandateLanes').innerHTML = `
+    <div style="margin-bottom:14px;font-size:12px;color:var(--text-1);line-height:1.6;">${m.headline || ''}</div>
+    <div class="lane-section"><div class="lane-label">Primary Lanes</div><div class="lane-tags">${tags(m.primaryLanes, 'primary')}</div></div>
+    <div class="lane-section"><div class="lane-label">Secondary Lanes</div><div class="lane-tags">${tags(m.secondaryLanes, 'secondary')}</div></div>
+    <div class="lane-section"><div class="lane-label">Low Priority</div><div class="lane-tags">${tags(m.lowPriorityLanes, 'low')}</div></div>
+    <div class="lane-section"><div class="lane-label">Cold — Do Not Hunt</div><div class="lane-tags">${tags(m.coldLanes, 'cold')}</div></div>
+  `;
+
+  const ov = band.overrides?.crisisOverride || { status: 'OFF', reason: '' };
+  document.getElementById('overrideBox').innerHTML = `
+    <span style="font-size:10px;color:var(--text-2);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">Crisis Override</span>
+    <span class="override-status ${ov.status.toLowerCase()}">${ov.status}</span>
+    <span style="font-size:11px;color:var(--text-2);">${ov.reason}</span>
+  `;
+
+  const hb = band.huntingBrief || {};
+  document.getElementById('huntingBrief').innerHTML = `
+    <div class="hunting-title">⚡ Hunting Brief</div>
+    <div class="hunting-go"><div class="hunting-go-label">Go Here First</div><div class="lane-tags">${tags(hb.goHereFirst, 'primary')}</div></div>
+    <div class="hunting-go"><div class="hunting-go-label">Go Here Second</div><div class="lane-tags">${tags(hb.goHereSecond, 'secondary')}</div></div>
+    <div class="hunting-go"><div class="hunting-go-label">Do Not Hunt Here</div><div class="lane-tags">${tags(hb.doNotHuntHere, 'cold')}</div></div>
+    <div class="hunting-summary">${hb.plainEnglishSummary || ''}</div>
+    <div style="margin-top:12px;">${(hb.why || []).map(w => `<div style="font-size:10px;color:var(--text-2);padding:3px 0 3px 12px;position:relative;"><span style="position:absolute;left:0;color:var(--cyan);">›</span>${w}</div>`).join('')}</div>
+  `;
+}
+
+function renderWhy(band) {
+  if (!band) return;
+  const fb = band.factorBackbone || {};
+  const factors = [
+    { label: 'Growth', value: fb.growthState },
+    { label: 'Inflation', value: fb.inflationState },
+    { label: 'Inflation Trend', value: fb.inflationTrend },
+    { label: 'Liquidity', value: fb.liquidityState },
+    { label: 'Credit', value: fb.creditState },
+    { label: 'Dollar', value: fb.dollarTrend },
+    { label: 'Energy', value: fb.energyTrend },
+    { label: 'Crisis Override', value: fb.crisisOverride }
+  ];
+  document.getElementById('factorBackbone').innerHTML = `
+    <div class="factor-title">Factor Backbone</div>
+    <div class="factor-rows">${factors.map(f => `<div class="factor-row">
+      <span class="factor-name">${f.label}</span>
+      <span class="factor-value ${(f.value || 'neutral').toLowerCase()}">${f.value || '—'}</span>
+    </div>`).join('')}</div>
+  `;
+
+  const fl = band.flows || {};
+  document.getElementById('flowsPanel').innerHTML = `
+    <div class="factor-title">Relative Strength Flows</div>
+    <div class="flow-group">
+      <div class="flow-group-label leaders">Leaders</div>
+      ${(fl.leaders || []).map(l => `<div class="flow-row">
+        <span class="flow-sym" style="color:var(--green);">${l.symbol}</span>
+        <span class="flow-sleeve">${l.sleeve}</span>
+        <span class="flow-ret ${l.ret1M >= 0 ? 'pos' : 'neg'}">${l.ret1M >= 0 ? '+' : ''}${(l.ret1M*100).toFixed(0)}%</span>
+        <span class="flow-ret ${l.ret3M >= 0 ? 'pos' : 'neg'}">${l.ret3M >= 0 ? '+' : ''}${(l.ret3M*100).toFixed(0)}%</span>
+      </div>`).join('') || '<div style="font-size:10px;color:var(--text-3);">No data</div>'}
+    </div>
+    <div class="flow-group">
+      <div class="flow-group-label laggards">Laggards</div>
+      ${(fl.laggards || []).map(l => `<div class="flow-row">
+        <span class="flow-sym" style="color:var(--red);">${l.symbol}</span>
+        <span class="flow-sleeve">${l.sleeve}</span>
+        <span class="flow-ret neg">${(l.ret1M*100).toFixed(0)}%</span>
+        <span class="flow-ret neg">${(l.ret3M*100).toFixed(0)}%</span>
+      </div>`).join('') || '<div style="font-size:10px;color:var(--text-3);">No data</div>'}
+    </div>
+    <div style="margin-top:10px;font-size:9px;color:var(--text-3);display:flex;justify-content:flex-end;gap:16px;"><span>1M</span><span>3M</span></div>
+  `;
+
+  const ev = band.events?.clusters || [];
+  document.getElementById('eventsPanel').innerHTML = `
+    <div class="factor-title">Event Clusters</div>
+    ${ev.length ? ev.map(e => {
+      const srcKeys = e.sources ? Object.entries(e.sources).map(([k,v]) => {
+        const labels = { xNarrative:'X Narrative', predictionMarkets:'Prediction Mkts', crossAsset:'Cross-Asset' };
+        return `<span class="event-source ${v ? 'confirmed' : ''}">${labels[k] || k}${v ? ' ✓' : ''}</span>`;
+      }).join('') : '';
+      return `<div class="event-cluster">
+        <div class="event-head"><span class="event-name">${e.name}</span><span class="event-status ${(e.status||'').toLowerCase()}">${e.status}</span></div>
+        <div class="event-sources">${srcKeys}</div>
+        <div class="event-impact">
+          <div><div class="event-impact-label pos">Beneficiaries</div><div class="event-impact-tags">${(e.impactedSleevesPositive||[]).map(s => `<span class="event-impact-tag pos">${s}</span>`).join('')}</div></div>
+          <div><div class="event-impact-label neg">Impaired</div><div class="event-impact-tags">${(e.impactedSleevesNegative||[]).map(s => `<span class="event-impact-tag neg">${s}</span>`).join('')}</div></div>
+        </div>
+        ${e.routingImpactSummary ? `<div style="margin-top:10px;font-size:10px;color:var(--text-2);font-style:italic;">${e.routingImpactSummary}</div>` : ''}
+      </div>`;
+    }).join('') : '<div style="font-size:10px;color:var(--text-3);padding:8px;">No active event clusters detected.</div>'}
+  `;
+}
+
+function renderScenario(band) {
+  const container = document.getElementById('scenarioBand');
+  const scenarios = band?.scenarios || [];
+  if (!scenarios.length) { container.innerHTML = '<div class="no-scenarios">No active scenario patterns detected from current score divergences.</div>'; return; }
+
+  container.innerHTML = scenarios.map(s => `<div class="scenario-card">
+    <div class="scenario-head">
+      <span class="scenario-name">${s.name}</span>
+      <div class="scenario-meta">
+        <span class="scenario-urgency ${(s.urgency||'normal').toLowerCase()}">${s.urgency}</span>
+        <span class="scenario-conf">${s.confidence}</span>
+        <span class="scenario-prob">${(s.probability*100).toFixed(0)}%</span>
+      </div>
+    </div>
+    <div style="margin-bottom:16px;"><div class="scenario-section-title">Drivers</div>${(s.drivers||[]).map(d => `<div class="driver-item">${d}</div>`).join('')}</div>
+    <div class="scenario-grid">
+      <div class="scenario-sub">
+        <div class="scenario-sub-title">Recommended Expressions</div>
+        ${(s.recommendedExpressions||[]).map(r => `<div class="expression-row"><span class="expression-sleeve">${r.sleeve}</span><div><div class="expression-type">${r.expression}</div><div class="expression-rationale">${r.rationale}</div></div></div>`).join('')}
+      </div>
+      <div class="scenario-sub">
+        <div class="scenario-sub-title">Hedge Ideas</div>
+        ${(s.hedgeIdeas||[]).length ? s.hedgeIdeas.map(h => `<div class="expression-row"><span class="expression-sleeve">${h.sleeve}</span><div><div class="expression-type">${h.expression}</div><div class="expression-rationale">${h.rationale}</div></div></div>`).join('') : '<div style="font-size:10px;color:var(--text-3);">None specified.</div>'}
+      </div>
+      <div class="scenario-sub">
+        <div class="scenario-sub-title">Invalidation</div>
+        ${(s.invalidation||[]).map(i => `<div class="invalidation-item">${i}</div>`).join('')}
+        <div style="margin-top:12px;font-size:10px;color:var(--text-2);">Horizon: <span style="color:var(--text-1);font-weight:500;">${s.timeHorizon || '—'}</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:10px;color:var(--text-2);margin-right:4px;">Beneficiary:</span>
+      ${(s.beneficiarySleeves||[]).map(sl => `<span class="lane-tag primary" style="font-size:10px;padding:2px 8px;">${sl}</span>`).join('')}
+      <span style="font-size:10px;color:var(--text-2);margin-left:8px;margin-right:4px;">Impaired:</span>
+      ${(s.impairedSleeves||[]).map(sl => `<span class="lane-tag cold" style="font-size:10px;padding:2px 8px;">${sl}</span>`).join('')}
+    </div>
+  </div>`).join('');
+}
+
+function renderAction(band) {
+  if (!band) return;
+  const sleeves = band.routing?.sleeves || [];
+  document.getElementById('routingTable').innerHTML = `
+    <thead><tr><th>Sleeve</th><th>Flow Role</th><th>Macro</th><th>Priority</th><th>Expressions</th><th>Driver</th></tr></thead>
+    <tbody>${sleeves.map(s => `<tr>
+      <td class="rt-sleeve">${s.sleeve}</td>
+      <td><span class="rt-role ${(s.flowRole||'neutral').toLowerCase()}">${s.flowRole}</span></td>
+      <td><span class="rt-macro ${(s.macroSupport||'neutral').toLowerCase()}">${s.macroSupport}</span></td>
+      <td><span class="rt-prio ${(s.priority||'low').toLowerCase()}">${s.priority}</span></td>
+      <td><div class="rt-expressions">${(s.preferredExpressions||[]).map(e => `<span class="rt-expr-tag">${e}</span>`).join('')}</div></td>
+      <td class="rt-driver">${s.driver || ''}</td>
+    </tr>`).join('')}</tbody>
+  `;
+
+  const f = band.funnel || {};
+  const funnelSteps = [
+    { label: 'Universe', count: f.universeCount || 0 },
+    { label: 'Priority Sleeves', count: f.prioritySleevesCount || 0 },
+    { label: 'Router Eligible', count: f.eligibleAfterRouterCount || 0 },
+    { label: 'Optimized', count: f.optimizedPacketsCount || 0 },
+    { label: 'VSIM Approved', count: f.vsimApprovedTradesCount || 0 }
+  ];
+  const maxCount = f.universeCount || 1;
+  document.getElementById('funnelPanel').innerHTML = `
+    <div class="factor-title">Funnel</div>
+    ${funnelSteps.map(s => `<div class="funnel-step">
+      <div><div class="funnel-label">${s.label}</div><div class="funnel-bar"><div class="funnel-bar-fill" style="width:${(s.count/maxCount*100)}%"></div></div></div>
+      <div class="funnel-count">${s.count}</div>
+    </div>`).join('')}
+  `;
+
+  const cp = document.getElementById('candidatesPanel');
+  const topC = (band.candidates?.topConcrete || []).map(c => `
+    <div class="candidate-card">
+      <div><div class="candidate-sym">${c.symbol}</div><div class="candidate-name">${c.name}</div><span class="candidate-priority ${(c.priority||'').toLowerCase()}">${c.priority}</span></div>
+      <div><div class="candidate-sleeve-tag">${c.sleeve}</div><div class="candidate-structure">${c.preferredStructure}</div>
+        <div class="candidate-notes"><span>Entry:</span>${c.entryNotes || '—'}</div>
+        <div class="candidate-notes"><span>Exit:</span>${c.exitNotes || '—'}</div>
+        <div class="candidate-driver">${c.driver || ''}</div></div>
+      <div class="candidate-code-tag">${c.preferredStructureCode || '—'}</div>
+    </div>`).join('');
+
+  const tactC = (band.candidates?.tacticalLanes || []).map(t => `
+    <div class="candidate-card" style="border-color:#ff525244;">
+      <div><div class="candidate-sym" style="color:var(--red);">⊘</div><div class="candidate-name">${t.name}</div><span class="candidate-priority cold">COLD</span></div>
+      <div><div class="candidate-sleeve-tag">${t.sleeve}</div><div class="candidate-structure" style="color:var(--red);">${t.preferredStructure}</div>
+        <div class="candidate-notes">${t.description || ''}</div><div class="candidate-driver">${t.driver || ''}</div></div>
+      <div class="candidate-code-tag" style="color:var(--red);">${t.preferredStructureCode || 'FADE'}</div>
+    </div>`).join('');
+
+  cp.innerHTML = `
+    <div class="section-divider"><span>Top Concrete</span></div>
+    ${topC || '<div style="font-size:10px;color:var(--text-3);padding:8px;">No candidates.</div>'}
+    ${tactC ? `<div class="section-divider" style="margin-top:8px;"><span>Tactical Lanes</span></div>${tactC}` : ''}
+  `;
+}
+
+// ── BOOT ──
+init();
+</script>
+</body>
+</html>
